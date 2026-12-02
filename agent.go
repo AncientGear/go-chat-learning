@@ -77,6 +77,7 @@ func runTurn(ctx context.Context, model modelClient, session string, history []m
 		return result, err
 	}
 	result.Query = query
+	result.Steps[0].Label = `search_go_docs("` + query + `")`
 	sources := retrieve(query)
 	if len(sources) == 0 {
 		return result, nil

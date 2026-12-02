@@ -111,9 +111,9 @@ func TestChatPage(t *testing.T) {
 		{"rejects oversized question", "POST", strings.Repeat("a", 4001), "", "Enter a question", 400, 0},
 		{"rejects cross-origin form", "POST", "What is a goroutine?", "https://untrusted.example", "Forbidden", 403, 0},
 		{"hides upstream details", "POST", "What does defer do?", "", "The model could not answer", 502, 1},
-		{"answers using a retrieved excerpt", "POST", "¿Qué pasa si leo de un canal `nil`?", "", "La recepción se bloquea para siempre [1].", 200, 2},
-		{"routes the original server question", "POST", "Como creo un servidor?", "", "Registrá un handler e iniciá net/http [1].", 200, 2},
-		{"routes how to start a server in Go", "POST", "¿Cómo levantar un servidor en Go?", "", "Registrá un handler e iniciá net/http [1].", 200, 2},
+		{"answers using a retrieved excerpt", "POST", "¿Qué pasa si leo de un canal `nil`?", "", "La recepción se bloquea para siempre<sup><a href=\"#a0-1\">[1]</a></sup>.", 200, 2},
+		{"routes the original server question", "POST", "Como creo un servidor?", "", "Registrá un handler e iniciá net/http<sup><a href=\"#a0-1\">[1]</a></sup>.", 200, 2},
+		{"routes how to start a server in Go", "POST", "¿Cómo levantar un servidor en Go?", "", "Registrá un handler e iniciá net/http<sup><a href=\"#a0-1\">[1]</a></sup>.", 200, 2},
 		{"abstains without a match", "POST", "How do I configure a SQL connection pool?", "", "No matching sources in this prototype", 200, 1},
 		{"rejects an unregistered tool", "POST", "Invalid tool", "", "The model could not answer", 502, 1},
 		{"rejects invalid tool arguments", "POST", "Invalid arguments", "", "The model could not answer", 502, 1},
@@ -135,11 +135,11 @@ func TestChatPage(t *testing.T) {
 			}
 			if tc.name == "answers using a retrieved excerpt" {
 				html := out.Body.String()
-				if !strings.Contains(html, `<a href="https://go.dev/ref/spec#Receive_operator">1 · Receive operator</a>`) || !strings.Contains(html, "Receiving from a nil channel blocks forever.") || strings.Contains(html, "#Go_statements") {
+				if !strings.Contains(html, `<a href="https://go.dev/ref/spec#Receive_operator">Receive operator</a>`) || !strings.Contains(html, "Receiving from a nil channel blocks forever.") || strings.Contains(html, "#Go_statements") {
 					t.Error("page did not show the relevant official source and excerpt only")
 				}
 			}
-			if strings.HasPrefix(tc.name, "routes ") && !strings.Contains(out.Body.String(), `<a href="https://pkg.go.dev/net/http#ListenAndServe">1 · net/http: ListenAndServe</a>`) {
+			if strings.HasPrefix(tc.name, "routes ") && !strings.Contains(out.Body.String(), `<a href="https://pkg.go.dev/net/http#ListenAndServe">net/http: ListenAndServe</a>`) {
 				t.Error("page did not link to the official Go HTTP server documentation")
 			}
 			if strings.HasPrefix(tc.name, "abstains") && (strings.Contains(out.Body.String(), "Retrieved sources") || strings.Contains(out.Body.String(), "Unverified answer")) {

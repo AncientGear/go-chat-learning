@@ -3,207 +3,294 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    // Only prevents a flash of the wrong theme; no stored value means "follow the system".
+    try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark"; } catch {}
+  </script>
   <title>Go Docs Chat</title>
   <style>
     :root {
-      --bg: #fbfaf7; --ink: #15171a; --muted: #5a5f66; --line: #e4e1da; --card: #ffffff;
-      --go: #006a85; --go-soft: #e3f3f7; --tool: #6b4fbb; --tool-soft: #efeafb; --tool-ink: #3f2a85;
-      --warn-soft: #fdf3e2; --warn-ink: #7a4a00; --focus: #d9822b;
-      --serif: ui-serif, "Iowan Old Style", Georgia, serif;
-      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color-scheme: light dark;
+      &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+      &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+      --bg: light-dark(#f7f7f5, #131518);
+      --surface: light-dark(#ffffff, #1b1e22);
+      --ink: light-dark(#1c1d1f, #e7e9ec);
+      --muted: light-dark(#5d6066, #a3a8b0);
+      --line: light-dark(#e3e3df, #2c3036);
+      --code: light-dark(#eeeeea, #262a30);
+      --accent: light-dark(#0b6e8a, #5cc8e6);
+      --accent-ink: light-dark(#ffffff, #06303c);
+      --user: light-dark(#e9f1f4, #1d3a45);
+      --notice: light-dark(#fdf3e2, #3a2e17);
+      --notice-ink: light-dark(#7a4a00, #f2c46d);
+      --shadow: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4));
+      --focus: #f0a020;
+      --radius: 18px;
+      --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--sans); }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); display: grid; grid-template-rows: auto 1fr auto; }
     button, textarea { font: inherit; }
     :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-    .wrap { width: min(860px, 100%); margin: 0 auto; padding: 32px 24px 200px; }
-    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-    h1 { font: 600 34px/1.15 var(--serif); letter-spacing: -0.01em; margin: 0; }
-    .lede { color: var(--muted); margin: 6px 0 20px; }
-    .lede code { font: .9em var(--mono); }
-    .new { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: nowrap; }
-    .new:hover { border-color: var(--muted); }
-    .toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); cursor: pointer; }
-    .toggle input { width: 18px; height: 18px; accent-color: var(--go); margin: 0; }
-    body:has(#show-trace:not(:checked)) .trace { display: none; }
+    [hidden] { display: none !important; } /* layout classes must not unhide elements */
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-    .empty { border-top: 1px solid var(--line); padding: 28px 0; }
-    .empty h2 { font: 500 22px/1.35 var(--serif); margin: 0 0 6px; }
+    /* z-index keeps the sticky bars above answers, whose entry animation creates their own stacking layer. */
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 10; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+    .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font: 700 13px/1 var(--mono); flex: none; }
+    .meta { color: var(--muted); font-size: 14px; }
+    .meta code { font: 13px var(--mono); }
+    .actions { display: flex; align-items: center; gap: 10px; }
+    .actions form { margin: 0; }
+    .ghost { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; white-space: nowrap; }
+
+    /* Theme: three icon radios; the chosen one is filled. */
+    .theme { display: flex; gap: 2px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+    .theme input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .theme label { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; color: var(--muted); cursor: pointer; }
+    .theme label:hover { color: var(--ink); }
+    .theme input:checked + label { background: var(--accent); color: var(--accent-ink); }
+    .theme input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    /* The System icon carries a small badge with what the OS currently uses. */
+    .theme .badge { position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; background: #f5b83d; }
+    @media (prefers-color-scheme: dark) { .theme .badge { background: #7a86ff; } }
+
+    main { width: min(760px, 100%); margin: 0 auto; padding: 32px 20px 24px; display: flex; flex-direction: column; gap: 28px; }
+    .turn-user { align-self: flex-end; max-width: 80%; background: var(--user); padding: 12px 16px; border-radius: var(--radius) var(--radius) 6px var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .turn-assistant { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; }
+    .turn-assistant .mark { margin-top: 2px; }
+    .answer-text { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    sup a { color: var(--accent); font-weight: 600; text-decoration: none; padding: 0 1px; }
+    sup a:hover { text-decoration: underline; }
+    .notice { margin: 0 0 10px; background: var(--notice); color: var(--notice-ink); border-radius: 12px; padding: 10px 14px; }
+    details { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+    summary { cursor: pointer; color: var(--muted); font-size: 14px; width: fit-content; border-radius: 6px; }
+    ol.sources { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    ol.sources li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; font-size: 14px; }
+    .num { width: 22px; height: 22px; border-radius: 6px; background: var(--code); display: grid; place-items: center; font: 600 12px/1 var(--mono); color: var(--muted); }
+    ol.sources a { color: var(--accent); font-weight: 600; }
+    ol.sources q { display: block; color: var(--muted); quotes: none; }
+    .usage { margin-top: 10px; font-size: 13px; color: var(--muted); }
+    .usage summary { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .usage table { display: block; max-width: 100%; overflow-x: auto; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .usage th, .usage td { padding: 4px 14px 4px 0; text-align: right; border-bottom: 1px solid var(--line); }
+    .usage th:first-child, .usage td:first-child { text-align: left; font-family: var(--mono); font-size: 12px; }
+    .usage th { font-weight: 600; color: var(--ink); }
+    .usage th:first-child { font-family: inherit; font-size: inherit; }
+
+    .empty { padding: 24px 0; }
+    .empty h1 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 6px; }
     .empty p { color: var(--muted); margin: 0 0 16px; }
     .starters { display: flex; flex-wrap: wrap; gap: 10px; }
     .starters form { margin: 0; }
-    .starters button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer; text-align: left; }
-    .starters button:hover { border-color: var(--go); color: var(--go); }
+    .starters button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer; text-align: left; }
+    .starters button:hover { border-color: var(--accent); color: var(--accent); }
+    .waiting { color: var(--muted); margin: 3px 0 0; }
 
-    .turn { border-top: 1px solid var(--line); padding: 26px 0; }
-    .who { font: 600 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
-    .question { font: 500 22px/1.35 var(--serif); margin: 0 0 18px; overflow-wrap: anywhere; }
-    .trace { list-style: none; margin: 0 0 18px; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
-    .trace li { position: relative; }
-    .trace li::before { content: ""; position: absolute; left: -24px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
-    .trace .tool::before { background: var(--tool); }
-    .trace .ok::before { background: var(--go); }
-    .trace .stop::before { background: var(--focus); }
-    .call { font: 13px var(--mono); background: var(--tool-soft); color: var(--tool-ink); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
-    .answer { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-    .answer-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-    .sources { margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
-    .sources a { display: inline-flex; align-items: center; min-height: 32px; font-size: 14px; color: var(--go); background: var(--go-soft); border-radius: 999px; padding: 4px 12px; text-decoration: none; }
-    .sources a:hover { text-decoration: underline; }
-    details { margin-top: 12px; font-size: 14px; }
-    summary { cursor: pointer; color: var(--muted); width: fit-content; }
-    .excerpts { margin: 10px 0 0; padding-left: 22px; color: var(--muted); }
-    .excerpts li { margin-bottom: 6px; }
-    .notice { background: var(--warn-soft); color: var(--warn-ink); border-radius: 12px; padding: 12px 16px; margin: 0; }
-
-    .composer { position: fixed; inset: auto 0 0 0; background: linear-gradient(to top, var(--bg) 78%, transparent); padding: 16px 24px 20px; }
-    .composer > * { width: min(860px, 100%); margin-left: auto; margin-right: auto; }
-    .error { background: var(--warn-soft); color: var(--warn-ink); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
-    .ask { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 18px; box-shadow: 0 10px 30px rgb(20 20 20 / .07); }
-    .ask:focus-within { border-color: var(--go); }
-    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .ask textarea { border: 0; outline: none; resize: none; background: transparent; color: var(--ink); min-height: 44px; max-height: 200px; padding: 10px 0; field-sizing: content; }
-    .send { background: var(--ink); color: #fff; border: 0; border-radius: 12px; min-height: 44px; padding: 0 20px; font-weight: 600; cursor: pointer; }
+    footer { position: sticky; bottom: 0; z-index: 10; background: var(--bg); padding: 10px 20px 20px; }
+    footer::before { content: ""; position: absolute; inset: -24px 0 100% 0; background: linear-gradient(to top, var(--bg), transparent); pointer-events: none; }
+    .total { position: relative; width: min(760px, 100%); margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .total strong { color: var(--ink); font-weight: 650; }
+    .total details { margin: 0; padding: 0; border: 0; }
+    .total summary { font-size: 13px; }
+    .total .pricing { position: absolute; right: 0; bottom: calc(100% + 8px); width: min(340px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 30px var(--shadow); color: var(--ink); }
+    .total .pricing p { margin: 0 0 6px; }
+    .total .pricing p:last-child { margin: 0; color: var(--muted); }
+    .error { width: min(760px, 100%); margin: 0 auto 8px; background: var(--notice); color: var(--notice-ink); border-radius: 12px; padding: 10px 14px; }
+    .ask { width: min(760px, 100%); margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 10px 10px 10px 18px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; box-shadow: 0 8px 30px var(--shadow); }
+    .ask:focus-within { border-color: var(--accent); }
+    .ask textarea { border: 0; resize: none; min-height: 44px; max-height: 200px; padding: 10px 0; background: transparent; color: var(--ink); outline: none; field-sizing: content; }
+    .send { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 14px; min-width: 44px; min-height: 44px; padding: 0 16px; font-weight: 600; cursor: pointer; }
     .send:disabled { opacity: .6; cursor: progress; }
-    .hint { font-size: 13px; color: var(--muted); margin: 8px auto 0; text-align: center; }
-    .pending .who + .question + p { color: var(--muted); }
+    .hint { width: min(760px, 100%); margin: 8px auto 0; color: var(--muted); font-size: 13px; text-align: center; }
 
-    @media (max-width: 600px) {
-      .wrap { padding: 20px 16px 200px; }
-      h1 { font-size: 26px; }
-      .question { font-size: 19px; }
-      .composer { padding: 12px 12px 16px; }
-    }
+    @media (max-width: 720px) { header .meta { display: none; } }
+    @media (max-width: 600px) { .usage th, .usage td { padding-right: 8px; } .turn-user { max-width: 92%; } header { padding: 10px 14px; gap: 8px; } .actions { gap: 6px; } .theme label { width: 30px; height: 30px; } .ghost { padding: 8px 12px; } }
     @media (prefers-reduced-motion: no-preference) {
-      .pending .dot { animation: pulse 1.2s ease-in-out infinite; }
-      @keyframes pulse { 50% { opacity: .3; } }
+      .turn-assistant:last-of-type { animation: rise .25s ease-out both; }
+      @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
     }
   </style>
 </head>
 <body>
-  <main class="wrap" id="conversation">
-    <div class="top">
-      <div>
-        <h1>Go Docs Chat</h1>
-        <p class="lede">Every answer shows what <code>{{.Model}}</code> asked for and what the harness actually ran.</p>
-      </div>
-      <form method="post" action="/new"><button class="new" type="submit">New chat</button></form>
-    </div>
-    <label class="toggle"><input type="checkbox" id="show-trace" checked> Show agent trace</label>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">go</span> Go Docs Chat</div>
+  <span class="meta"><code>{{.Model}}</code> · answers cite the Go docs</span>
+  <div class="actions">
+    <fieldset class="theme" id="theme">
+      <legend class="visually-hidden">Theme</legend>
+      <input type="radio" name="theme" id="theme-system" value="light dark" checked>
+      <label for="theme-system" title="System">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span class="badge" aria-hidden="true"></span>
+        <span class="visually-hidden" id="theme-system-label">System</span>
+      </label>
+      <input type="radio" name="theme" id="theme-light" value="light">
+      <label for="theme-light" title="Light">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <span class="visually-hidden">Light</span>
+      </label>
+      <input type="radio" name="theme" id="theme-dark" value="dark">
+      <label for="theme-dark" title="Dark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <span class="visually-hidden">Dark</span>
+      </label>
+    </fieldset>
+    <form method="post" action="/new"><button class="ghost" type="submit">New chat</button></form>
+  </div>
+</header>
 
-    {{range $i, $t := .Turns}}
-      <section class="turn" aria-labelledby="q{{$i}}">
-        <p class="who">You</p>
-        <h2 class="question" id="q{{$i}}">{{$t.Question}}</h2>
-        <ol class="trace" aria-label="Agent trace">
-          {{if $t.Query}}
-            <li class="tool">Model requested <code class="call">search_go_docs("{{$t.Query}}")</code></li>
-            {{if $t.Sources}}
-              <li class="ok">Harness validated the call and searched the local catalog: {{len $t.Sources}} sources</li>
-            {{else}}
-              <li class="stop">Harness searched the local catalog: no matching sources</li>
-            {{end}}
-          {{else if $t.Usage.Requests}}
-            <li class="stop">No documentation search was run</li>
-          {{end}}
-          {{if $t.Answer}}
-            <li class="ok">Model answered from the evidence · {{$t.Usage.Requests}} model {{if eq $t.Usage.Requests 1}}request{{else}}requests{{end}}</li>
-          {{else}}
-            <li class="stop">No answer shown · {{$t.Usage.Requests}} model {{if eq $t.Usage.Requests 1}}request{{else}}requests{{end}}</li>
-          {{end}}
-        </ol>
+<main aria-label="Conversation">
+  {{range $i, $t := .Turns}}
+    <div class="turn-user">{{$t.Question}}</div>
+    <article class="turn-assistant" aria-label="Answer">
+      <span class="mark" aria-hidden="true">go</span>
+      <div class="answer">
         {{if $t.Answer}}
-          <article class="answer" aria-label="Answer">
-            <p class="answer-text">{{$t.Answer}}</p>
-            <ul class="sources" aria-label="Retrieved sources">
-              {{range $n, $s := $t.Sources}}<li><a href="{{$s.URL}}">{{inc $n}} · {{$s.Title}}</a></li>{{end}}
-            </ul>
-            <details>
-              <summary>Show the excerpts sent to the model</summary>
-              <ol class="excerpts">{{range $t.Sources}}<li>{{.Excerpt}}</li>{{end}}</ol>
-            </details>
-            <p class="usage">{{template "usage" $t.Usage}}</p>
-          </article>
+          <p class="answer-text">{{range cites $t.Answer (len $t.Sources)}}{{if .Ref}}<sup><a href="#a{{$i}}-{{.Ref}}">[{{.Ref}}]</a></sup>{{else}}{{.Text}}{{end}}{{end}}</p>
+          <details class="sources-box">
+            <summary>{{len $t.Sources}} {{if eq (len $t.Sources) 1}}source{{else}}sources{{end}} from the Go docs</summary>
+            <ol class="sources">
+              {{range $n, $s := $t.Sources}}<li id="a{{$i}}-{{inc $n}}"><span class="num">{{inc $n}}</span><div><a href="{{$s.URL}}">{{$s.Title}}</a><q>{{$s.Excerpt}}</q></div></li>
+              {{end}}
+            </ol>
+          </details>
         {{else if $t.Notice}}
           <p class="notice" role="status">{{$t.Notice}}</p>
-          <p class="usage">{{template "usage" $t.Usage}}</p>
         {{end}}
-      </section>
-    {{else}}
-      <section class="empty" aria-labelledby="start">
-        <h2 id="start">Ask about Go</h2>
-        <p>Answers use only a small local catalog: goroutines, defer, nil channels, and HTTP servers. Follow-up questions keep the context.</p>
-        <div class="starters">
-          <form method="post" action="/"><button type="submit" name="question" value="¿Qué pasa si leo de un canal sin inicializar?">¿Qué pasa si leo de un canal sin inicializar?</button></form>
-          <form method="post" action="/"><button type="submit" name="question" value="¿Cómo levanto un servidor HTTP en Go?">¿Cómo levanto un servidor HTTP en Go?</button></form>
-          <form method="post" action="/"><button type="submit" name="question" value="¿Qué hace defer?">¿Qué hace defer?</button></form>
-        </div>
-      </section>
-    {{end}}
-    <section class="turn pending" id="pending" hidden>
-      <p class="who">You</p>
-      <h2 class="question"></h2>
-      <p><span class="dot" aria-hidden="true">●</span> Waiting for the model and the documentation search…</p>
+        <details class="usage">
+          <summary>{{template "usage" $t.Usage}}</summary>
+          <table>
+            <caption class="visually-hidden">Tokens and cost per model request</caption>
+            <thead><tr><th scope="col">Request</th><th scope="col">Input</th><th scope="col">Cached</th><th scope="col">Output</th><th scope="col">Cost</th></tr></thead>
+            <tbody>
+              {{range $n, $s := $t.Steps}}<tr><td>{{inc $n}} · {{$s.Label}}</td><td>{{comma $s.Input}}</td><td>{{comma $s.Cached}}</td><td>{{comma $s.Output}}</td><td>{{$s.CostText}}</td></tr>
+              {{end}}
+            </tbody>
+          </table>
+        </details>
+      </div>
+    </article>
+  {{else}}
+    <section class="empty" aria-labelledby="start">
+      <h1 id="start">Ask about Go</h1>
+      <p>Answers use only a small local catalog: goroutines, defer, nil channels, and HTTP servers. Follow-up questions keep the context.</p>
+      <div class="starters">
+        <form method="post" action="/"><button type="submit" name="question" value="¿Qué pasa si leo de un canal sin inicializar?">¿Qué pasa si leo de un canal sin inicializar?</button></form>
+        <form method="post" action="/"><button type="submit" name="question" value="¿Cómo levanto un servidor HTTP en Go?">¿Cómo levanto un servidor HTTP en Go?</button></form>
+        <form method="post" action="/"><button type="submit" name="question" value="¿Qué hace defer?">¿Qué hace defer?</button></form>
+      </div>
     </section>
-    <p class="visually-hidden" role="status" id="pending-status"></p>
-  </main>
-
-  <div class="composer">
-    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-    <form class="ask" method="post" action="/" id="ask">
-      <label class="visually-hidden" for="question">Ask a Go question</label>
-      <textarea name="question" id="question" rows="1" maxlength="4000" required placeholder="Ask about Go, or a follow-up…">{{.Draft}}</textarea>
-      <button class="send" type="submit">Ask</button>
-    </form>
-    {{with .Spent}}{{if .Questions}}<p class="hint">This chat: <strong>{{comma .Total}} tokens</strong> · <strong>{{.CacheHit}}% cache hit</strong> · <strong>{{.CostText}}</strong> · {{.Questions}} {{if eq .Questions 1}}question{{else}}questions{{end}}</p>{{end}}{{end}}
-    <p class="hint" id="hint" hidden>Enter to send · Shift+Enter for a new line</p>
+  {{end}}
+  <div class="turn-user" id="pending-question" hidden></div>
+  <div class="turn-assistant" id="pending-answer" hidden>
+    <span class="mark" aria-hidden="true">go</span>
+    <p class="waiting">Searching the Go docs and waiting for the model…</p>
   </div>
+  <p class="visually-hidden" role="status" id="pending-status"></p>
+</main>
 
-  <script>
-    // Progressive enhancement: the page works without JavaScript.
-    const form = document.getElementById("ask");
-    const input = document.getElementById("question");
-    const pending = document.getElementById("pending");
-    const status = document.getElementById("pending-status");
-    let sending = false;
-    // Disable buttons only after the browser has built the form data:
-    // a disabled submitter would drop a starter question's value.
-    const showPending = (event, question) => {
-      if (sending) { event.preventDefault(); return; }
-      sending = true;
-      pending.querySelector(".question").textContent = question;
-      pending.hidden = false;
-      // The status region exists from page load, so this text change is announced.
-      status.textContent = "Waiting for the model and the documentation search…";
-      pending.scrollIntoView({ block: "end" });
-      setTimeout(() => { for (const button of document.querySelectorAll("button[type=submit]")) button.disabled = true; });
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-        event.preventDefault();
-        form.requestSubmit();
-      }
-    });
-    // `required` accepts whitespace; the server would reject it with a 400.
-    input.addEventListener("input", () => input.setCustomValidity(""));
-    form.addEventListener("submit", (event) => {
-      if (input.value.trim() === "") {
-        event.preventDefault();
-        input.setCustomValidity("Enter a question.");
-        input.reportValidity();
-        return;
-      }
-      showPending(event, input.value.trim());
-    });
-    for (const starter of document.querySelectorAll(".starters form")) {
-      starter.addEventListener("submit", (event) => showPending(event, event.submitter.value));
+<footer>
+  {{with .Spent}}{{if .Questions}}
+  <div class="total" aria-label="Chat usage">
+    <span>This chat: <strong>{{comma .Total}} tokens</strong> · <strong>{{.CacheHit}}% cache hit</strong> · <strong>{{.CostText}}</strong> · {{.Questions}} {{if eq .Questions 1}}question{{else}}questions{{end}}</span>
+    <details>
+      <summary>How these numbers work</summary>
+      <div class="pricing">
+        <p>Tokens and cost come from each OpenCode Go response. Cost is what OpenCode computed for the request at the model's list price, including peak hours. On a Go plan it counts toward your allowance instead of being charged.</p>
+        <p>Cache hit is the share of input tokens served from the provider's prompt cache. Each follow-up resends the history, but that part is mostly cached, so it costs much less than its size suggests.</p>
+        <p>Questions without an answer still count: the model was asked before the search found nothing.</p>
+      </div>
+    </details>
+  </div>
+  {{end}}{{end}}
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  <form class="ask" method="post" action="/" id="ask">
+    <label class="visually-hidden" for="question">Ask a Go question</label>
+    <textarea name="question" id="question" rows="1" maxlength="4000" required placeholder="Ask about Go, or a follow-up…">{{.Draft}}</textarea>
+    <button class="send" type="submit">Send</button>
+  </form>
+  <p class="hint" id="hint" hidden>Enter to send · Shift+Enter for a new line</p>
+</footer>
+
+<script>
+  // Progressive enhancement: the page works without JavaScript.
+
+  // Theme: "System" stores nothing and follows the OS; Light and Dark are stored overrides.
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const group = document.getElementById("theme");
+  const systemLabel = document.getElementById("theme-system-label");
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const check = (value) => { for (const r of group.querySelectorAll("input")) r.checked = r.value === value; };
+  const labelSystem = () => {
+    const text = `System (currently ${dark.matches ? "dark" : "light"})`;
+    systemLabel.textContent = text;
+    systemLabel.parentElement.title = text;
+  };
+  group.addEventListener("change", (event) => {
+    meta.content = event.target.value;
+    try { event.target.value === "light dark" ? localStorage.removeItem("color-scheme") : localStorage.setItem("color-scheme", event.target.value); } catch {}
+  });
+  addEventListener("storage", (event) => { if (event.key === "color-scheme") { meta.content = event.newValue ?? "light dark"; check(meta.content); } });
+  dark.addEventListener("change", labelSystem);
+  check(meta.content);
+  labelSystem();
+
+  // A citation opens the collapsed source list it points to.
+  for (const link of document.querySelectorAll('sup a[href^="#"]')) {
+    link.addEventListener("click", () => { document.querySelector(link.hash)?.closest("details")?.setAttribute("open", ""); });
+  }
+
+  // Composer: Enter sends, pending state, no whitespace-only or double submissions.
+  const form = document.getElementById("ask");
+  const input = document.getElementById("question");
+  const status = document.getElementById("pending-status");
+  let sending = false;
+  // Disable buttons only after the browser has built the form data:
+  // a disabled submitter would drop a starter question's value.
+  const showPending = (event, question) => {
+    if (sending) { event.preventDefault(); return; }
+    sending = true;
+    const bubble = document.getElementById("pending-question");
+    bubble.textContent = question;
+    bubble.hidden = false;
+    document.getElementById("pending-answer").hidden = false;
+    document.querySelector(".empty")?.remove();
+    // The status region exists from page load, so this text change is announced.
+    status.textContent = "Waiting for the model and the documentation search…";
+    document.getElementById("pending-answer").scrollIntoView({ block: "end" });
+    setTimeout(() => { for (const button of document.querySelectorAll("button[type=submit]")) button.disabled = true; });
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
     }
-    const turns = document.querySelectorAll(".turn:not(.pending)");
-    if (turns.length) turns[turns.length - 1].scrollIntoView({ block: "start" });
-    document.getElementById("hint").hidden = false; // the Enter shortcut exists only with JavaScript
-    input.focus();
-  </script>
+  });
+  // `required` accepts whitespace; the server would reject it with a 400.
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  form.addEventListener("submit", (event) => {
+    if (input.value.trim() === "") {
+      event.preventDefault();
+      input.setCustomValidity("Enter a question.");
+      input.reportValidity();
+      return;
+    }
+    showPending(event, input.value.trim());
+  });
+  for (const starter of document.querySelectorAll(".starters form")) {
+    starter.addEventListener("submit", (event) => showPending(event, event.submitter.value));
+  }
+  const answers = document.querySelectorAll("main > .turn-assistant:not([hidden])");
+  if (answers.length) answers[answers.length - 1].scrollIntoView({ block: "end" });
+  document.getElementById("hint").hidden = false; // the Enter shortcut exists only with JavaScript
+  input.focus();
+</script>
 </body>
 </html>
 {{define "usage"}}{{.Requests}} model {{if eq .Requests 1}}request{{else}}requests{{end}} · {{comma .Input}} input ({{comma .Cached}} cached · {{.CacheHit}}% cache hit) · {{comma .Output}} output · {{.CostText}}{{end}}

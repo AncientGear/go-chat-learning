@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,10 +22,35 @@ var pages embed.FS
 var page = template.Must(template.New("index.html").Funcs(template.FuncMap{
 	"inc":   func(i int) int { return i + 1 }, // 1-based source numbers, matching the [n] citations
 	"comma": comma,
+	"cites": cites,
 	"usd":   usd,
 }).ParseFS(pages, "web/index.html"))
 
 const chatCookieName = "chat_id"
+
+// segment is plain answer text, or a citation [Ref] of an existing source.
+type segment struct {
+	Text string
+	Ref  int
+}
+
+var citation = regexp.MustCompile(`\s?\[(\d{1,2})\]`)
+
+// cites splits an answer at citations like [2], so the page can link each one
+// to its source. A number without a matching source stays plain text.
+func cites(answer string, sources int) []segment {
+	var out []segment
+	last := 0
+	for _, m := range citation.FindAllStringSubmatchIndex(answer, -1) {
+		n, _ := strconv.Atoi(answer[m[2]:m[3]])
+		if n < 1 || n > sources {
+			continue
+		}
+		out = append(out, segment{Text: answer[last:m[0]]}, segment{Ref: n})
+		last = m[1]
+	}
+	return append(out, segment{Text: answer[last:]})
+}
 
 type pageData struct {
 	Turns               []turn
