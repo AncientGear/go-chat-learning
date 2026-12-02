@@ -12,12 +12,31 @@ type source struct {
 	keywords [][]string
 }
 
+// Any question about nil channels retrieves every nil-channel fact, so the
+// model can describe receive, send, select, and close together.
+var nilChannelKeywords = [][]string{{"nil", "channel"}, {"nil", "canal"}}
+
 // A deliberately small, curated corpus, not a crawler or a general search index.
 var goDocSources = []source{
 	{
 		Title: "Receive operator", URL: "https://go.dev/ref/spec#Receive_operator",
 		Excerpt:  "Receiving from a nil channel blocks forever.",
-		keywords: [][]string{{"nil", "channel"}, {"nil", "canal"}},
+		keywords: nilChannelKeywords,
+	},
+	{
+		Title: "Send statements", URL: "https://go.dev/ref/spec#Send_statements",
+		Excerpt:  "A send on a nil channel blocks forever.",
+		keywords: nilChannelKeywords,
+	},
+	{
+		Title: "Select statements", URL: "https://go.dev/ref/spec#Select_statements",
+		Excerpt:  "Since communication on nil channels can never proceed, a select with only nil channels and no default case blocks forever.",
+		keywords: nilChannelKeywords,
+	},
+	{
+		Title: "Close", URL: "https://go.dev/ref/spec#Close",
+		Excerpt:  "Sending to or closing a closed channel causes a run-time panic. Closing the nil channel also causes a run-time panic.",
+		keywords: nilChannelKeywords,
 	},
 	{
 		Title: "Go statements", URL: "https://go.dev/ref/spec#Go_statements",
