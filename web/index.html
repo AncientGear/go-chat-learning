@@ -4,34 +4,187 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Go Docs Chat</title>
+  <style>
+    :root {
+      --bg: #fbfaf7; --ink: #15171a; --muted: #5a5f66; --line: #e4e1da; --card: #ffffff;
+      --go: #006a85; --go-soft: #e3f3f7; --tool: #6b4fbb; --tool-soft: #efeafb; --tool-ink: #3f2a85;
+      --warn-soft: #fdf3e2; --warn-ink: #7a4a00; --focus: #d9822b;
+      --serif: ui-serif, "Iowan Old Style", Georgia, serif;
+      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--sans); }
+    button, textarea { font: inherit; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .wrap { width: min(860px, 100%); margin: 0 auto; padding: 32px 24px 200px; }
+    .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    h1 { font: 600 34px/1.15 var(--serif); letter-spacing: -0.01em; margin: 0; }
+    .lede { color: var(--muted); margin: 6px 0 20px; }
+    .lede code { font: .9em var(--mono); }
+    .new { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: nowrap; }
+    .new:hover { border-color: var(--muted); }
+    .toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); cursor: pointer; }
+    .toggle input { width: 18px; height: 18px; accent-color: var(--go); margin: 0; }
+    body:has(#show-trace:not(:checked)) .trace { display: none; }
+
+    .empty { border-top: 1px solid var(--line); padding: 28px 0; }
+    .empty h2 { font: 500 22px/1.35 var(--serif); margin: 0 0 6px; }
+    .empty p { color: var(--muted); margin: 0 0 16px; }
+    .starters { display: flex; flex-wrap: wrap; gap: 10px; }
+    .starters form { margin: 0; }
+    .starters button { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer; text-align: left; }
+    .starters button:hover { border-color: var(--go); color: var(--go); }
+
+    .turn { border-top: 1px solid var(--line); padding: 26px 0; }
+    .who { font: 600 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+    .question { font: 500 22px/1.35 var(--serif); margin: 0 0 18px; overflow-wrap: anywhere; }
+    .trace { list-style: none; margin: 0 0 18px; padding: 0 0 0 18px; border-left: 2px solid var(--line); display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+    .trace li { position: relative; }
+    .trace li::before { content: ""; position: absolute; left: -24px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+    .trace .tool::before { background: var(--tool); }
+    .trace .ok::before { background: var(--go); }
+    .trace .stop::before { background: var(--focus); }
+    .call { font: 13px var(--mono); background: var(--tool-soft); color: var(--tool-ink); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+    .answer { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+    .answer-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+    .sources { margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+    .sources a { display: inline-flex; align-items: center; min-height: 32px; font-size: 14px; color: var(--go); background: var(--go-soft); border-radius: 999px; padding: 4px 12px; text-decoration: none; }
+    .sources a:hover { text-decoration: underline; }
+    details { margin-top: 12px; font-size: 14px; }
+    summary { cursor: pointer; color: var(--muted); width: fit-content; }
+    .excerpts { margin: 10px 0 0; padding-left: 22px; color: var(--muted); }
+    .excerpts li { margin-bottom: 6px; }
+    .notice { background: var(--warn-soft); color: var(--warn-ink); border-radius: 12px; padding: 12px 16px; margin: 0; }
+
+    .composer { position: fixed; inset: auto 0 0 0; background: linear-gradient(to top, var(--bg) 78%, transparent); padding: 16px 24px 20px; }
+    .composer > * { width: min(860px, 100%); margin-left: auto; margin-right: auto; }
+    .error { background: var(--warn-soft); color: var(--warn-ink); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+    .ask { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 18px; box-shadow: 0 10px 30px rgb(20 20 20 / .07); }
+    .ask:focus-within { border-color: var(--go); }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .ask textarea { border: 0; outline: none; resize: none; background: transparent; color: var(--ink); min-height: 44px; max-height: 200px; padding: 10px 0; field-sizing: content; }
+    .send { background: var(--ink); color: #fff; border: 0; border-radius: 12px; min-height: 44px; padding: 0 20px; font-weight: 600; cursor: pointer; }
+    .send:disabled { opacity: .6; cursor: progress; }
+    .hint { font-size: 13px; color: var(--muted); margin: 8px auto 0; text-align: center; }
+    .pending .who + .question + p { color: var(--muted); }
+
+    @media (max-width: 600px) {
+      .wrap { padding: 20px 16px 200px; }
+      h1 { font-size: 26px; }
+      .question { font-size: 19px; }
+      .composer { padding: 12px 12px 16px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .pending .dot { animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 50% { opacity: .3; } }
+    }
+  </style>
 </head>
 <body>
-  <main>
-    <h1>Go Docs Chat</h1>
-    <p>Ask about Go. DeepSeek can request a search of a small local catalog of Go documentation; the Go server runs the search.</p>
-    <form method="post" action="/new"><button type="submit">New chat</button></form>
-    {{range .Turns}}
-      <section>
-        <h2>{{.Question}}</h2>
-        {{if .Query}}<p>Searched: {{.Query}} · {{.Requests}} model requests</p>{{end}}
-        {{if .Notice}}<p>{{.Notice}}</p>{{end}}
-        {{if .Answer}}<pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{.Answer}}</pre>{{end}}
-        {{if .Sources}}
-          <h3>Retrieved sources</h3>
-          <ol>
-            {{range .Sources}}
-              <li><a href="{{.URL}}">{{.Title}}</a><p>{{.Excerpt}}</p></li>
+  <main class="wrap" id="conversation">
+    <div class="top">
+      <div>
+        <h1>Go Docs Chat</h1>
+        <p class="lede">Every answer shows what <code>{{.Model}}</code> asked for and what the harness actually ran.</p>
+      </div>
+      <form method="post" action="/new"><button class="new" type="submit">New chat</button></form>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-trace" checked> Show agent trace</label>
+
+    {{range $i, $t := .Turns}}
+      <section class="turn" aria-labelledby="q{{$i}}">
+        <p class="who">You</p>
+        <h2 class="question" id="q{{$i}}">{{$t.Question}}</h2>
+        <ol class="trace" aria-label="Agent trace">
+          {{if $t.Query}}
+            <li class="tool">Model requested <code class="call">search_go_docs("{{$t.Query}}")</code></li>
+            {{if $t.Sources}}
+              <li class="ok">Harness validated the call and searched the local catalog: {{len $t.Sources}} sources</li>
+            {{else}}
+              <li class="stop">Harness searched the local catalog: no matching sources</li>
             {{end}}
-          </ol>
+          {{else if $t.Requests}}
+            <li class="stop">No documentation search was run</li>
+          {{end}}
+          {{if $t.Answer}}
+            <li class="ok">Model answered from the evidence · {{$t.Requests}} model {{if eq $t.Requests 1}}request{{else}}requests{{end}}</li>
+          {{else}}
+            <li class="stop">No answer shown · {{$t.Requests}} model {{if eq $t.Requests 1}}request{{else}}requests{{end}}</li>
+          {{end}}
+        </ol>
+        {{if $t.Answer}}
+          <article class="answer" aria-label="Answer">
+            <p class="answer-text">{{$t.Answer}}</p>
+            <ul class="sources" aria-label="Retrieved sources">
+              {{range $n, $s := $t.Sources}}<li><a href="{{$s.URL}}">{{inc $n}} · {{$s.Title}}</a></li>{{end}}
+            </ul>
+            <details>
+              <summary>Show the excerpts sent to the model</summary>
+              <ol class="excerpts">{{range $t.Sources}}<li>{{.Excerpt}}</li>{{end}}</ol>
+            </details>
+          </article>
+        {{else if $t.Notice}}
+          <p class="notice" role="status">{{$t.Notice}}</p>
         {{end}}
       </section>
+    {{else}}
+      <section class="empty" aria-labelledby="start">
+        <h2 id="start">Ask about Go</h2>
+        <p>Answers use only a small local catalog: goroutines, defer, nil channels, and HTTP servers. Follow-up questions keep the context.</p>
+        <div class="starters">
+          <form method="post" action="/"><button type="submit" name="question" value="¿Qué pasa si leo de un canal sin inicializar?">¿Qué pasa si leo de un canal sin inicializar?</button></form>
+          <form method="post" action="/"><button type="submit" name="question" value="¿Cómo levanto un servidor HTTP en Go?">¿Cómo levanto un servidor HTTP en Go?</button></form>
+          <form method="post" action="/"><button type="submit" name="question" value="¿Qué hace defer?">¿Qué hace defer?</button></form>
+        </div>
+      </section>
     {{end}}
-    {{if .Error}}<p>{{.Error}}</p>{{end}}
-    <form method="post" action="/">
-      <p><label for="question">Your Go question (required)</label><br>
-      <textarea name="question" id="question" rows="5" cols="36" maxlength="4000" required>{{.Draft}}</textarea></p>
-      <button type="submit">Ask DeepSeek</button>
-    </form>
+    <section class="turn pending" id="pending" aria-live="polite" hidden>
+      <p class="who">You</p>
+      <h2 class="question"></h2>
+      <p><span class="dot" aria-hidden="true">●</span> Waiting for the model and the documentation search…</p>
+    </section>
   </main>
+
+  <div class="composer">
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <form class="ask" method="post" action="/" id="ask">
+      <label class="visually-hidden" for="question">Ask a Go question</label>
+      <textarea name="question" id="question" rows="1" maxlength="4000" required placeholder="Ask about Go, or a follow-up…">{{.Draft}}</textarea>
+      <button class="send" type="submit">Ask</button>
+    </form>
+    <p class="hint">Enter to send · Shift+Enter for a new line</p>
+  </div>
+
+  <script>
+    // Progressive enhancement: the page works without JavaScript.
+    const form = document.getElementById("ask");
+    const input = document.getElementById("question");
+    const pending = document.getElementById("pending");
+    let sending = false;
+    // Disable buttons only after the browser has built the form data:
+    // a disabled submitter would drop a starter question's value.
+    const showPending = (event, question) => {
+      if (sending) { event.preventDefault(); return; }
+      sending = true;
+      pending.querySelector(".question").textContent = question;
+      pending.hidden = false;
+      pending.scrollIntoView({ block: "end" });
+      setTimeout(() => { for (const button of document.querySelectorAll("button[type=submit]")) button.disabled = true; });
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+    form.addEventListener("submit", (event) => showPending(event, input.value.trim()));
+    for (const starter of document.querySelectorAll(".starters form")) {
+      starter.addEventListener("submit", (event) => showPending(event, event.submitter.value));
+    }
+    const turns = document.querySelectorAll(".turn:not(.pending)");
+    if (turns.length) turns[turns.length - 1].scrollIntoView({ block: "start" });
+    input.focus();
+  </script>
 </body>
 </html>

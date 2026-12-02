@@ -66,6 +66,7 @@ func runTurn(ctx context.Context, model modelClient, session string, history []m
 	if len(sources) == 0 {
 		return result, nil
 	}
+	result.Sources = sources // known even if the second request fails, for the trace
 	var evidence strings.Builder
 	for i, source := range sources {
 		fmt.Fprintf(&evidence, "[%d] %s\n%s\n", i+1, source.Title, source.Excerpt)
@@ -87,7 +88,6 @@ func runTurn(ctx context.Context, model modelClient, session string, history []m
 	}
 	final.Role = "assistant"
 	result.Answer = strings.TrimSpace(final.Content)
-	result.Sources = sources
 	result.Messages = []message{user, proposed, tool, final}
 	return result, nil
 }

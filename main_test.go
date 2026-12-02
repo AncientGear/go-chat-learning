@@ -105,7 +105,7 @@ func TestChatPage(t *testing.T) {
 		status                               int
 		calls                                int32
 	}{
-		{"shows form", "GET", "", "", `<label for="question">`, 200, 0},
+		{"shows form", "GET", "", "", `for="question">Ask a Go question</label>`, 200, 0},
 		{"answers as plain text", "POST", "What is a goroutine?", "http://127.0.0.1:8080", "A &lt;goroutine&gt; runs concurrently.", 200, 2},
 		{"rejects empty question", "POST", " ", "", "Enter a question", 400, 0},
 		{"rejects oversized question", "POST", strings.Repeat("a", 4001), "", "Enter a question", 400, 0},
@@ -135,11 +135,11 @@ func TestChatPage(t *testing.T) {
 			}
 			if tc.name == "answers using a retrieved excerpt" {
 				html := out.Body.String()
-				if !strings.Contains(html, `<a href="https://go.dev/ref/spec#Receive_operator">Receive operator</a>`) || !strings.Contains(html, "Receiving from a nil channel blocks forever.") || strings.Contains(html, "#Go_statements") {
+				if !strings.Contains(html, `<a href="https://go.dev/ref/spec#Receive_operator">1 · Receive operator</a>`) || !strings.Contains(html, "Receiving from a nil channel blocks forever.") || strings.Contains(html, "#Go_statements") {
 					t.Error("page did not show the relevant official source and excerpt only")
 				}
 			}
-			if strings.HasPrefix(tc.name, "routes ") && !strings.Contains(out.Body.String(), `<a href="https://pkg.go.dev/net/http#ListenAndServe">net/http: ListenAndServe</a>`) {
+			if strings.HasPrefix(tc.name, "routes ") && !strings.Contains(out.Body.String(), `<a href="https://pkg.go.dev/net/http#ListenAndServe">1 · net/http: ListenAndServe</a>`) {
 				t.Error("page did not link to the official Go HTTP server documentation")
 			}
 			if strings.HasPrefix(tc.name, "abstains") && (strings.Contains(out.Body.String(), "Retrieved sources") || strings.Contains(out.Body.String(), "Unverified answer")) {

@@ -27,7 +27,8 @@ The default model is `deepseek-v4.1-flash`. Set `OPENCODE_MODEL` to override it 
 | `retrieval.go` | The catalog, source URLs, and token matching rules. The retriever sees the **tool query**, which may differ from the user's question. Any nil-channel query returns all four nil-channel facts: receive, send, `select`, and `close`. |
 | `retrieval_test.go` | Which sources each query must retrieve, tested without any model. |
 | `model.go` | Sends and parses Chat Completions messages. Every request in a conversation uses the same session ID. The browser never receives the API key. |
-| `web/index.html` | The answer is plain text. Go renders source links from the corpus, not from model output. |
+| `web/index.html` | The agent trace for each turn: the search the model requested, what the harness ran, and how many model requests it took. **Show agent trace** hides it. The answer is plain text (Markdown is not rendered yet); Go renders the numbered source links from the corpus, not from model output. A small script adds Enter to send and a pending state; the page works without it. |
+| `page_test.go` | What the trace and the empty state must show. |
 | `main_test.go` | The same HTTP handler uses a fake OpenCode server. |
 | `history_test.go` | Follow-up context, separate conversations, the limits, **New chat**, and a second question sent while one is still being answered. |
 
