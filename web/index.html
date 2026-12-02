@@ -139,11 +139,12 @@
         </div>
       </section>
     {{end}}
-    <section class="turn pending" id="pending" aria-live="polite" hidden>
+    <section class="turn pending" id="pending" hidden>
       <p class="who">You</p>
       <h2 class="question"></h2>
       <p><span class="dot" aria-hidden="true">●</span> Waiting for the model and the documentation search…</p>
     </section>
+    <p class="visually-hidden" role="status" id="pending-status"></p>
   </main>
 
   <div class="composer">
@@ -153,7 +154,7 @@
       <textarea name="question" id="question" rows="1" maxlength="4000" required placeholder="Ask about Go, or a follow-up…">{{.Draft}}</textarea>
       <button class="send" type="submit">Ask</button>
     </form>
-    <p class="hint">Enter to send · Shift+Enter for a new line</p>
+    <p class="hint" id="hint" hidden>Enter to send · Shift+Enter for a new line</p>
   </div>
 
   <script>
@@ -161,6 +162,7 @@
     const form = document.getElementById("ask");
     const input = document.getElementById("question");
     const pending = document.getElementById("pending");
+    const status = document.getElementById("pending-status");
     let sending = false;
     // Disable buttons only after the browser has built the form data:
     // a disabled submitter would drop a starter question's value.
@@ -169,6 +171,8 @@
       sending = true;
       pending.querySelector(".question").textContent = question;
       pending.hidden = false;
+      // The status region exists from page load, so this text change is announced.
+      status.textContent = "Waiting for the model and the documentation search…";
       pending.scrollIntoView({ block: "end" });
       setTimeout(() => { for (const button of document.querySelectorAll("button[type=submit]")) button.disabled = true; });
     };
@@ -178,12 +182,23 @@
         form.requestSubmit();
       }
     });
-    form.addEventListener("submit", (event) => showPending(event, input.value.trim()));
+    // `required` accepts whitespace; the server would reject it with a 400.
+    input.addEventListener("input", () => input.setCustomValidity(""));
+    form.addEventListener("submit", (event) => {
+      if (input.value.trim() === "") {
+        event.preventDefault();
+        input.setCustomValidity("Enter a question.");
+        input.reportValidity();
+        return;
+      }
+      showPending(event, input.value.trim());
+    });
     for (const starter of document.querySelectorAll(".starters form")) {
       starter.addEventListener("submit", (event) => showPending(event, event.submitter.value));
     }
     const turns = document.querySelectorAll(".turn:not(.pending)");
     if (turns.length) turns[turns.length - 1].scrollIntoView({ block: "start" });
+    document.getElementById("hint").hidden = false; // the Enter shortcut exists only with JavaScript
     input.focus();
   </script>
 </body>
