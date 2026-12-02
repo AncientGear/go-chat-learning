@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	maxConversations = 100 // least recently used conversations are forgotten first
+	maxConversations = 100 // least recently used idle conversations are forgotten first
 	maxPageTurns     = 20  // turns kept for the page
 	maxContextTurns  = 6   // answered turns replayed to the model
 )
@@ -100,13 +100,19 @@ func (s *store) forget(id string) {
 	delete(s.byID, id)
 }
 
+// evictLocked forgets the least recently used idle conversation. A busy one is
+// never evicted: that would lose its answer and let its cookie start a second
+// turn. If every conversation is busy, the store briefly exceeds the limit;
+// each busy conversation is an in-flight request, already bounded by timeouts.
 func (s *store) evictLocked() {
 	var oldestID string
 	var oldest *conversation
 	for id, c := range s.byID {
-		if oldest == nil || c.lastUsed < oldest.lastUsed {
+		if !c.busy && (oldest == nil || c.lastUsed < oldest.lastUsed) {
 			oldestID, oldest = id, c
 		}
 	}
-	delete(s.byID, oldestID)
+	if oldest != nil {
+		delete(s.byID, oldestID)
+	}
 }

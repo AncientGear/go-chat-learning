@@ -271,6 +271,34 @@ func TestRejectsAConcurrentTurn(t *testing.T) {
 	}
 }
 
+func TestBusyConversationSurvivesCapacityPressure(t *testing.T) {
+	fake, h := newHistoryHarness(t)
+	cookie := chatCookie(t, ask(h, nil, "canal original"))
+
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- ask(h, cookie, "slow") }()
+	<-fake.started
+	defer func() {
+		close(fake.release)
+		out := <-done
+		if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), "Answer to: slow") {
+			t.Errorf("in-flight answer lost: HTTP %d", out.Code)
+		}
+	}()
+
+	for i := 0; i < 100; i++ {
+		if out := ask(h, nil, "sql pool"); out.Code != http.StatusOK {
+			t.Fatalf("fill %d: HTTP %d", i, out.Code)
+		}
+	}
+
+	before := fake.count()
+	out := ask(h, cookie, "sql pool")
+	if delta := fake.count() - before; out.Code != http.StatusConflict || delta != 0 {
+		t.Errorf("same cookie under pressure: HTTP %d, upstream delta %d; want 409 and zero", out.Code, delta)
+	}
+}
+
 func TestEvictsTheLeastRecentlyUsedConversation(t *testing.T) {
 	fake, h := newHistoryHarness(t)
 	cookie := chatCookie(t, ask(h, nil, "¿Qué pasa si leo de un canal sin inicializar?"))
