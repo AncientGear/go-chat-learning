@@ -21,13 +21,28 @@ The default model is `deepseek-v4.1-flash`. Set `OPENCODE_MODEL` to override it 
 
 | File | What to look for |
 | --- | --- |
-| `main.go` | Validates the browser form and renders the final answer or an error. |
+| `main.go` | Validates the browser form, reads the `chat_id` cookie, runs one turn, and renders the whole conversation. **New chat** forgets it. |
+| `conversation.go` | In-memory conversation history: what the page shows, what is replayed to the model, and the limits below. |
 | `agent.go` | Defines `search_go_docs`, validates the model's request, executes at most one local search, and builds the transcript. |
 | `retrieval.go` | The catalog, source URLs, and token matching rules. The retriever sees the **tool query**, which may differ from the user's question. Any nil-channel query returns all four nil-channel facts: receive, send, `select`, and `close`. |
 | `retrieval_test.go` | Which sources each query must retrieve, tested without any model. |
-| `model.go` | Sends and parses Chat Completions messages. Both requests in a turn use the same session ID. The browser never receives the API key. |
+| `model.go` | Sends and parses Chat Completions messages. Every request in a conversation uses the same session ID. The browser never receives the API key. |
 | `web/index.html` | The answer is plain text. Go renders source links from the corpus, not from model output. |
 | `main_test.go` | The same HTTP handler uses a fake OpenCode server. |
+| `history_test.go` | Follow-up context, separate conversations, the limits, **New chat**, and a second question sent while one is still being answered. |
+
+## Conversation history
+
+Ask “¿Qué pasa si leo de un canal sin inicializar?”, then “¿Y si lo cierro antes de leer?”. The follow-up works because Go sends the earlier turn back to the model. The model has no memory between requests.
+
+| Rule | Why |
+| --- | --- |
+| Only answered turns are replayed: the question, the tool call (with DeepSeek's `reasoning_content`), the tool result, and the answer. | The model remembers only evidence-backed answers. DeepSeek also requires its earlier `reasoning_content` when a request includes tools. |
+| The model sees the last **6** answered turns; the page keeps the last **20** turns. | Every replayed message costs input tokens on every new question and consumes context window. |
+| One question at a time per conversation; a second one gets HTTP `409`. | Two concurrent turns would interleave the transcript. |
+| At most **100** conversations, the least recently used forgotten first. History lives in memory only. | Bounded memory; restarting the server forgets everything. |
+
+The browser only holds a random `chat_id` cookie (`HttpOnly`, `SameSite=Strict`). The conversation stays on the server.
 
 ## Inspect the retrieval-to-model boundary
 
@@ -41,4 +56,4 @@ The test uses no key. The fake model requests `search_go_docs({"query":"nil chan
 
 - **Retrieval is not generation.** Go picks evidence deterministically; DeepSeek explains it. If the correct passage is missing, debug retrieval. If the right passage is present but the answer is wrong, debug generation.
 - **A citation is not proof.** Go controls the candidate links, but it does not yet verify that each statement in the answer is supported by the cited source. The fake model verifies the system boundary, not DeepSeek's factual accuracy.
-- **The model proposes; the harness executes.** RAG supplies evidence. The tool loop lets the model choose the search terms, but Go allows only the registered local search. Invalid or extra requests stop the turn. No search or no match means no answer is shown. The limit is one search, at most two model requests, and 60 seconds for the whole turn.
+- **The model proposes; the harness executes.** RAG supplies evidence. The tool loop lets the model choose the search terms, but Go allows only the registered local search. Invalid or extra requests stop the turn. No search or no match means no answer is shown. The limit is one search, at most two model requests, and 60 seconds per question.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,34 +26,45 @@ var searchTool = json.RawMessage(`{
   }
 }`)
 
+// turnResult is what one question produced. Messages is set only for an
+// evidence-backed answer, so only those turns are replayed as history.
+type turnResult struct {
+	Answer, Query string
+	Sources       []source
+	Requests      int
+	Messages      []message
+}
+
 // runTurn handles one tool round: ask, optionally execute one search, then ask again.
 // Only the harness can dispatch the tool; the model sends structured suggestions.
-func runTurn(ctx context.Context, model modelClient, question string) (string, []source, error) {
+// history holds earlier answered turns, already bounded by the store.
+func runTurn(ctx context.Context, model modelClient, session string, history []message, question string) (turnResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	session := rand.Text()
-	messages := []message{
-		{Role: "system", Content: "You help people learn Go. Call search_go_docs once with concise Go keywords before answering. After receiving its result, give a final answer in the user's language using only the numbered excerpts as evidence. Cite source numbers, for example [1]. Do not generate links. If the excerpts do not support the answer, say so."},
-		{Role: "user", Content: question},
-	}
+	var result turnResult
+	user := message{Role: "user", Content: question}
+	messages := append([]message{{Role: "system", Content: "You help people learn Go. Earlier turns are context for follow-up questions. For each new question, call search_go_docs once with concise Go keywords before answering; include the topic from earlier turns when the question depends on it. After receiving its result, give a final answer in the user's language using only the numbered excerpts as evidence. Cite source numbers, for example [1]. Do not generate links. If the excerpts do not support the answer, say so."}}, history...)
+	messages = append(messages, user)
 	proposed, err := model.complete(ctx, session, messages)
+	result.Requests++
 	if err != nil {
-		return "", nil, err
+		return result, err
 	}
 	if len(proposed.ToolCalls) == 0 {
-		return "", nil, nil
+		return result, nil
 	}
 	if len(proposed.ToolCalls) != 1 {
-		return "", nil, errors.New("expected a single documentation search")
+		return result, errors.New("expected a single documentation search")
 	}
 	call := proposed.ToolCalls[0]
 	query, err := searchQuery(call)
 	if err != nil {
-		return "", nil, err
+		return result, err
 	}
+	result.Query = query
 	sources := retrieve(query)
 	if len(sources) == 0 {
-		return "", nil, nil
+		return result, nil
 	}
 	var evidence strings.Builder
 	for i, source := range sources {
@@ -62,18 +72,24 @@ func runTurn(ctx context.Context, model modelClient, question string) (string, [
 	}
 	proposed.Role = "assistant"
 	proposed.ToolCallID = ""
-	messages = append(messages, proposed, message{Role: "tool", ToolCallID: call.ID, Content: evidence.String()})
+	tool := message{Role: "tool", ToolCallID: call.ID, Content: evidence.String()}
+	messages = append(messages, proposed, tool)
 	final, err := model.complete(ctx, session, messages)
+	result.Requests++
 	if err != nil {
-		return "", nil, err
+		return result, err
 	}
 	if len(final.ToolCalls) != 0 {
-		return "", nil, errors.New("documentation search budget exceeded")
+		return result, errors.New("documentation search budget exceeded")
 	}
 	if strings.TrimSpace(final.Content) == "" {
-		return "", nil, errors.New("OpenCode Go response contained no answer")
+		return result, errors.New("OpenCode Go response contained no answer")
 	}
-	return strings.TrimSpace(final.Content), sources, nil
+	final.Role = "assistant"
+	result.Answer = strings.TrimSpace(final.Content)
+	result.Sources = sources
+	result.Messages = []message{user, proposed, tool, final}
+	return result, nil
 }
 
 func searchQuery(call toolCall) (string, error) {

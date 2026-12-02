@@ -9,28 +9,29 @@
   <main>
     <h1>Go Docs Chat</h1>
     <p>Ask about Go. DeepSeek can request a search of a small local catalog of Go documentation; the Go server runs the search.</p>
+    <form method="post" action="/new"><button type="submit">New chat</button></form>
+    {{range .Turns}}
+      <section>
+        <h2>{{.Question}}</h2>
+        {{if .Query}}<p>Searched: {{.Query}} · {{.Requests}} model requests</p>{{end}}
+        {{if .Notice}}<p>{{.Notice}}</p>{{end}}
+        {{if .Answer}}<pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{.Answer}}</pre>{{end}}
+        {{if .Sources}}
+          <h3>Retrieved sources</h3>
+          <ol>
+            {{range .Sources}}
+              <li><a href="{{.URL}}">{{.Title}}</a><p>{{.Excerpt}}</p></li>
+            {{end}}
+          </ol>
+        {{end}}
+      </section>
+    {{end}}
+    {{if .Error}}<p>{{.Error}}</p>{{end}}
     <form method="post" action="/">
       <p><label for="question">Your Go question (required)</label><br>
-      <textarea name="question" id="question" rows="5" cols="36" maxlength="4000" required>{{.Question}}</textarea></p>
+      <textarea name="question" id="question" rows="5" cols="36" maxlength="4000" required>{{.Draft}}</textarea></p>
       <button type="submit">Ask DeepSeek</button>
     </form>
-    {{if .Error}}<p>{{.Error}}</p>{{end}}
-    {{if .Answer}}
-      <section>
-        <h2>Answer</h2>
-        <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{.Answer}}</pre>
-      </section>
-    {{end}}
-    {{if .Sources}}
-      <section>
-        <h2>Retrieved sources</h2>
-        <ol>
-          {{range .Sources}}
-            <li><a href="{{.URL}}">{{.Title}}</a><p>{{.Excerpt}}</p></li>
-          {{end}}
-        </ol>
-      </section>
-    {{end}}
   </main>
 </body>
 </html>

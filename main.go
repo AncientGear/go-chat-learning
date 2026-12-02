@@ -19,38 +19,63 @@ var pages embed.FS
 
 var page = template.Must(template.ParseFS(pages, "web/index.html"))
 
+const chatCookieName = "chat_id"
+
 type pageData struct {
-	Question, Answer, Error string
-	Sources                 []source
+	Turns        []turn
+	Draft, Error string
+}
+
+func chatID(r *http.Request) string {
+	if c, err := r.Cookie(chatCookieName); err == nil {
+		return c.Value
+	}
+	return ""
 }
 
 func newHandler(model modelClient) http.Handler {
+	chats := newStore()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		render(w, http.StatusOK, pageData{})
+		render(w, http.StatusOK, pageData{Turns: chats.turns(chatID(r))})
+	})
+	mux.HandleFunc("POST /new", func(w http.ResponseWriter, r *http.Request) {
+		chats.forget(chatID(r))
+		http.SetCookie(w, &http.Cookie{Name: chatCookieName, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /{$}", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		if err := r.ParseForm(); err != nil {
-			render(w, http.StatusBadRequest, pageData{Error: "Could not read the question."})
+			render(w, http.StatusBadRequest, pageData{Turns: chats.turns(chatID(r)), Error: "Could not read the question."})
 			return
 		}
 		q := strings.TrimSpace(r.PostForm.Get("question"))
 		if q == "" || utf8.RuneCountInString(q) > 4000 {
-			render(w, http.StatusBadRequest, pageData{Error: "Enter a question of 1 to 4,000 characters."})
+			render(w, http.StatusBadRequest, pageData{Turns: chats.turns(chatID(r)), Draft: q, Error: "Enter a question of 1 to 4,000 characters."})
 			return
 		}
-		answer, sources, err := runTurn(r.Context(), model, q)
+		id, chat, history, err := chats.begin(chatID(r))
+		http.SetCookie(w, &http.Cookie{Name: chatCookieName, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		if err != nil {
+			render(w, http.StatusConflict, pageData{Turns: chats.turns(id), Draft: q, Error: "A previous question is still being answered. Wait for it to finish, then try again."})
+			return
+		}
+		result, err := runTurn(r.Context(), model, chat.session, history, q)
+		t := turn{Question: q, Query: result.Query, Requests: result.Requests}
+		status := http.StatusOK
+		switch {
+		case err != nil:
 			log.Printf("model request failed: %v", err)
-			render(w, http.StatusBadGateway, pageData{Question: q, Error: "The model could not answer. Check the server log."})
-			return
+			status = http.StatusBadGateway
+			t.Notice = "The model could not answer. Check the server log."
+		case len(result.Sources) == 0:
+			t.Notice = "No matching sources in this prototype. Try asking about goroutines, defer, nil channels, or starting an HTTP server in Go."
+		default:
+			t.Answer, t.Sources = result.Answer, result.Sources
 		}
-		if len(sources) == 0 {
-			render(w, http.StatusOK, pageData{Question: q, Error: "No matching sources in this prototype. Try asking about goroutines, defer, nil channels, or starting an HTTP server in Go."})
-			return
-		}
-		render(w, http.StatusOK, pageData{Question: q, Answer: answer, Sources: sources})
+		chats.finish(chat, t, result.Messages)
+		render(w, status, pageData{Turns: chats.turns(id)})
 	})
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
