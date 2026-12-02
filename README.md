@@ -1,0 +1,43 @@
+# Go Docs Chat
+
+Ask a Go programming question in your browser. DeepSeek can request a search over a small, local catalog of Go documentation. The Go harness validates the request, runs the search, and sends the matching sources back to the model.
+
+## Run locally
+
+1. Install Go 1.25 or newer and have an API key covered by your [OpenCode Go subscription](https://opencode.ai/docs/go/).
+2. In Bash, load the key without echoing it or putting it in shell history, then start the server:
+
+   ```bash
+   read -rsp 'OpenCode API key: ' OPENCODE_API_KEY; printf '\n'
+   export OPENCODE_API_KEY
+   go run .
+   ```
+
+3. Open <http://127.0.0.1:8080> and ask “¿Qué pasa si leo de un canal `nil`?” The answer should cite `[1]`; the numbered source list should link to the Go specification's **Receive operator** section. The server accepts that exact local address, not `localhost`. To try a standard library topic, ask “¿Cómo levantar un servidor en Go?” and look for the `net/http: ListenAndServe` source. The example uses port `8081` so it can run alongside the chat.
+
+The default model is `deepseek-v4.1-flash`. Set `OPENCODE_MODEL` to override it (for example, `deepseek-v4-pro`). If the provider denies access, check the key's entitlement and the workspace's DeepSeek availability in [OpenCode Go settings](https://opencode.ai/docs/go/#enable-restricted-models). This prototype sends your question to OpenCode Go and consumes your allowance. A valid question starts one model request, even if nothing matches. Only a successful search triggers a second request. Keep it local; it has no user authentication or per-user quotas.
+
+## Follow a request
+
+| File | What to look for |
+| --- | --- |
+| `main.go` | Validates the browser form and renders the final answer or an error. |
+| `agent.go` | Defines `search_go_docs`, validates the model's request, executes at most one local search, and builds the transcript. |
+| `retrieval.go` | The unchanged catalog, source URLs, and token matching rules. The retriever sees the **tool query**, which may differ from the user's question. |
+| `model.go` | Sends and parses Chat Completions messages. Both requests in a turn use the same session ID. The browser never receives the API key. |
+| `web/index.html` | The answer is plain text. Go renders source links from the corpus, not from model output. |
+| `main_test.go` | The same HTTP handler uses a fake OpenCode server. |
+
+## Inspect the retrieval-to-model boundary
+
+```bash
+go test -v -run '^TestChatPage$/answers_using_a_retrieved_excerpt' .
+```
+
+The test uses no key. The fake model requests `search_go_docs({"query":"nil channel"})` rather than repeating the Spanish question. The test prints the retrieved evidence and checks that Go returns it as a `tool` message with the same `tool_call_id` and session ID. It also checks the source link in the returned page. The fake proves the transcript, not that DeepSeek will rewrite every paraphrase correctly.
+
+## Explain the trade-off
+
+- **Retrieval is not generation.** Go picks evidence deterministically; DeepSeek explains it. If the correct passage is missing, debug retrieval. If the right passage is present but the answer is wrong, debug generation.
+- **A citation is not proof.** Go controls the candidate links, but it does not yet verify that each statement in the answer is supported by the cited source. The fake model verifies the system boundary, not DeepSeek's factual accuracy.
+- **The model proposes; the harness executes.** RAG supplies evidence. The tool loop lets the model choose the search terms, but Go allows only the registered local search. Invalid or extra requests stop the turn. No search or no match means no answer is shown. The limit is one search, at most two model requests, and 60 seconds for the whole turn.

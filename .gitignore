@@ -1,0 +1,5 @@
+# Local secrets (OPENCODE_API_KEY)
+.env
+
+# Local agent tooling
+.atl/

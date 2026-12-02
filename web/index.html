@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Go Docs Chat</title>
+</head>
+<body>
+  <main>
+    <h1>Go Docs Chat</h1>
+    <p>Ask about Go. DeepSeek can request a search of a small local catalog of Go documentation; the Go server runs the search.</p>
+    <form method="post" action="/">
+      <p><label for="question">Your Go question (required)</label><br>
+      <textarea name="question" id="question" rows="5" cols="36" maxlength="4000" required>{{.Question}}</textarea></p>
+      <button type="submit">Ask DeepSeek</button>
+    </form>
+    {{if .Error}}<p>{{.Error}}</p>{{end}}
+    {{if .Answer}}
+      <section>
+        <h2>Answer</h2>
+        <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{.Answer}}</pre>
+      </section>
+    {{end}}
+    {{if .Sources}}
+      <section>
+        <h2>Retrieved sources</h2>
+        <ol>
+          {{range .Sources}}
+            <li><a href="{{.URL}}">{{.Title}}</a><p>{{.Excerpt}}</p></li>
+          {{end}}
+        </ol>
+      </section>
+    {{end}}
+  </main>
+</body>
+</html>
