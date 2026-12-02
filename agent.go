@@ -31,8 +31,23 @@ var searchTool = json.RawMessage(`{
 type turnResult struct {
 	Answer, Query string
 	Sources       []source
-	Requests      int
+	Steps         []step // one per model request, in order
 	Messages      []message
+}
+
+// step is the usage of one model request.
+type step struct {
+	Label string
+	usage
+}
+
+// Usage adds up every model request of the turn.
+func (r turnResult) Usage() usage {
+	var total usage
+	for _, s := range r.Steps {
+		total = total.add(s.usage)
+	}
+	return total
 }
 
 // runTurn handles one tool round: ask, optionally execute one search, then ask again.
@@ -45,8 +60,8 @@ func runTurn(ctx context.Context, model modelClient, session string, history []m
 	user := message{Role: "user", Content: question}
 	messages := append([]message{{Role: "system", Content: "You help people learn Go. Earlier turns are context for follow-up questions. For each new question, call search_go_docs once with concise Go keywords before answering; include the topic from earlier turns when the question depends on it. After receiving its result, give a final answer in the user's language using only the numbered excerpts as evidence. Cite source numbers, for example [1]. Do not generate links. If the excerpts do not support the answer, say so."}}, history...)
 	messages = append(messages, user)
-	proposed, err := model.complete(ctx, session, messages)
-	result.Requests++
+	proposed, spent, err := model.complete(ctx, session, messages)
+	result.Steps = append(result.Steps, step{"search request", spent})
 	if err != nil {
 		return result, err
 	}
@@ -75,8 +90,8 @@ func runTurn(ctx context.Context, model modelClient, session string, history []m
 	proposed.ToolCallID = ""
 	tool := message{Role: "tool", ToolCallID: call.ID, Content: evidence.String()}
 	messages = append(messages, proposed, tool)
-	final, err := model.complete(ctx, session, messages)
-	result.Requests++
+	final, spent, err := model.complete(ctx, session, messages)
+	result.Steps = append(result.Steps, step{"answer", spent})
 	if err != nil {
 		return result, err
 	}

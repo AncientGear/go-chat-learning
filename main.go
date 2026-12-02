@@ -18,13 +18,16 @@ const localAddress = "127.0.0.1:8080"
 var pages embed.FS
 
 var page = template.Must(template.New("index.html").Funcs(template.FuncMap{
-	"inc": func(i int) int { return i + 1 }, // 1-based source numbers, matching the [n] citations
+	"inc":   func(i int) int { return i + 1 }, // 1-based source numbers, matching the [n] citations
+	"comma": comma,
+	"usd":   usd,
 }).ParseFS(pages, "web/index.html"))
 
 const chatCookieName = "chat_id"
 
 type pageData struct {
 	Turns               []turn
+	Spent               chatUsage
 	Draft, Error, Model string
 }
 
@@ -37,13 +40,13 @@ func chatID(r *http.Request) string {
 
 func newHandler(model modelClient) http.Handler {
 	chats := newStore()
-	show := func(w http.ResponseWriter, status int, data pageData) {
-		data.Model = model.model
+	show := func(w http.ResponseWriter, status int, id string, data pageData) {
+		data.Turns, data.Spent, data.Model = chats.turns(id), chats.spent(id), model.model
 		render(w, status, data)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		show(w, http.StatusOK, pageData{Turns: chats.turns(chatID(r))})
+		show(w, http.StatusOK, chatID(r), pageData{})
 	})
 	mux.HandleFunc("POST /new", func(w http.ResponseWriter, r *http.Request) {
 		chats.forget(chatID(r))
@@ -53,22 +56,22 @@ func newHandler(model modelClient) http.Handler {
 	mux.HandleFunc("POST /{$}", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		if err := r.ParseForm(); err != nil {
-			show(w, http.StatusBadRequest, pageData{Turns: chats.turns(chatID(r)), Error: "Could not read the question."})
+			show(w, http.StatusBadRequest, chatID(r), pageData{Error: "Could not read the question."})
 			return
 		}
 		q := strings.TrimSpace(r.PostForm.Get("question"))
 		if q == "" || utf8.RuneCountInString(q) > 4000 {
-			show(w, http.StatusBadRequest, pageData{Turns: chats.turns(chatID(r)), Draft: q, Error: "Enter a question of 1 to 4,000 characters."})
+			show(w, http.StatusBadRequest, chatID(r), pageData{Draft: q, Error: "Enter a question of 1 to 4,000 characters."})
 			return
 		}
 		id, chat, history, err := chats.begin(chatID(r))
 		http.SetCookie(w, &http.Cookie{Name: chatCookieName, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		if err != nil {
-			show(w, http.StatusConflict, pageData{Turns: chats.turns(id), Draft: q, Error: "A previous question is still being answered. Wait for it to finish, then try again."})
+			show(w, http.StatusConflict, id, pageData{Draft: q, Error: "A previous question is still being answered. Wait for it to finish, then try again."})
 			return
 		}
 		result, err := runTurn(r.Context(), model, chat.session, history, q)
-		t := turn{Question: q, Query: result.Query, Sources: result.Sources, Requests: result.Requests}
+		t := turn{Question: q, Query: result.Query, Sources: result.Sources, Steps: result.Steps, Usage: result.Usage()}
 		status := http.StatusOK
 		switch {
 		case err != nil:
@@ -81,7 +84,7 @@ func newHandler(model modelClient) http.Handler {
 			t.Answer = result.Answer
 		}
 		chats.finish(chat, t, result.Messages)
-		show(w, status, pageData{Turns: chats.turns(id)})
+		show(w, status, id, pageData{})
 	})
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -104,13 +104,13 @@
             {{else}}
               <li class="stop">Harness searched the local catalog: no matching sources</li>
             {{end}}
-          {{else if $t.Requests}}
+          {{else if $t.Usage.Requests}}
             <li class="stop">No documentation search was run</li>
           {{end}}
           {{if $t.Answer}}
-            <li class="ok">Model answered from the evidence · {{$t.Requests}} model {{if eq $t.Requests 1}}request{{else}}requests{{end}}</li>
+            <li class="ok">Model answered from the evidence · {{$t.Usage.Requests}} model {{if eq $t.Usage.Requests 1}}request{{else}}requests{{end}}</li>
           {{else}}
-            <li class="stop">No answer shown · {{$t.Requests}} model {{if eq $t.Requests 1}}request{{else}}requests{{end}}</li>
+            <li class="stop">No answer shown · {{$t.Usage.Requests}} model {{if eq $t.Usage.Requests 1}}request{{else}}requests{{end}}</li>
           {{end}}
         </ol>
         {{if $t.Answer}}
@@ -123,9 +123,11 @@
               <summary>Show the excerpts sent to the model</summary>
               <ol class="excerpts">{{range $t.Sources}}<li>{{.Excerpt}}</li>{{end}}</ol>
             </details>
+            <p class="usage">{{template "usage" $t.Usage}}</p>
           </article>
         {{else if $t.Notice}}
           <p class="notice" role="status">{{$t.Notice}}</p>
+          <p class="usage">{{template "usage" $t.Usage}}</p>
         {{end}}
       </section>
     {{else}}
@@ -154,6 +156,7 @@
       <textarea name="question" id="question" rows="1" maxlength="4000" required placeholder="Ask about Go, or a follow-up…">{{.Draft}}</textarea>
       <button class="send" type="submit">Ask</button>
     </form>
+    {{with .Spent}}{{if .Questions}}<p class="hint">This chat: <strong>{{comma .Total}} tokens</strong> · <strong>{{.CacheHit}}% cache hit</strong> · <strong>{{.CostText}}</strong> · {{.Questions}} {{if eq .Questions 1}}question{{else}}questions{{end}}</p>{{end}}{{end}}
     <p class="hint" id="hint" hidden>Enter to send · Shift+Enter for a new line</p>
   </div>
 
@@ -203,3 +206,4 @@
   </script>
 </body>
 </html>
+{{define "usage"}}{{.Requests}} model {{if eq .Requests 1}}request{{else}}requests{{end}} · {{comma .Input}} input ({{comma .Cached}} cached · {{.CacheHit}}% cache hit) · {{comma .Output}} output · {{.CostText}}{{end}}

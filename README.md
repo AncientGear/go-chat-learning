@@ -32,6 +32,18 @@ The default model is `deepseek-v4.1-flash`. Set `OPENCODE_MODEL` to override it 
 | `main_test.go` | The same HTTP handler uses a fake OpenCode server. |
 | `history_test.go` | Follow-up context, separate conversations, the limits, **New chat**, and a second question sent while one is still being answered. |
 
+## Tokens, cache hit, and cost
+
+Each answer shows its model requests, input tokens (and how many came from the provider's prompt cache), output tokens, and cost. The page also shows the chat total, including questions that got no answer: a search that finds nothing still costs one model request.
+
+| Value | Source |
+| --- | --- |
+| Tokens | `usage.opencode.tokens` from each response: `input` (excluding cache reads), `cache_read`, `output`. Without that block, the standard `prompt_tokens`, `prompt_tokens_details.cached_tokens`, and `completion_tokens`. |
+| Cache hit | Cached input tokens ÷ all input tokens. Replayed history is mostly cached, so follow-ups cost less than their size suggests. |
+| Cost | `usage.opencode.list_cost`: what OpenCode computed for the request at the model's price, including peak hours. The app has no price table. On a Go plan, requests count toward your allowance instead of being charged, so this is what the request is worth, not a charge. If a response reports no cost, the page says “cost not reported”. |
+
+`usage.go` turns the provider's usage block into these numbers; `usage_test.go` pins them with a fake model.
+
 ## Conversation history
 
 Ask “¿Qué pasa si leo de un canal sin inicializar?”, then “¿Y si lo cierro antes de leer?”. The follow-up works because Go sends the earlier turn back to the model. The model has no memory between requests.

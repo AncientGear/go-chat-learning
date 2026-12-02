@@ -20,7 +20,15 @@ var errBusy = errors.New("a previous question is still being answered")
 type turn struct {
 	Question, Answer, Query, Notice string
 	Sources                         []source
-	Requests                        int
+	Steps                           []step // per model request
+	Usage                           usage  // all model requests of the turn
+}
+
+// chatUsage is what the whole conversation has spent, including turns no
+// longer shown on the page and turns without an answer.
+type chatUsage struct {
+	usage
+	Questions int
 }
 
 type conversation struct {
@@ -28,6 +36,7 @@ type conversation struct {
 	turns    []turn      // page history
 	context  [][]message // per answered turn: user, tool call, tool result, answer
 	busy     bool        // one turn at a time per conversation
+	spent    chatUsage
 	lastUsed uint64
 }
 
@@ -73,6 +82,8 @@ func (s *store) finish(c *conversation, t turn, answered []message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c.busy = false
+	c.spent.usage = c.spent.add(t.Usage)
+	c.spent.Questions++
 	c.turns = append(c.turns, t)
 	if len(c.turns) > maxPageTurns {
 		c.turns = slices.Clone(c.turns[len(c.turns)-maxPageTurns:])
@@ -92,6 +103,15 @@ func (s *store) turns(id string) []turn {
 		return slices.Clone(c.turns)
 	}
 	return nil
+}
+
+func (s *store) spent(id string) chatUsage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c, ok := s.byID[id]; ok {
+		return c.spent
+	}
+	return chatUsage{}
 }
 
 func (s *store) forget(id string) {

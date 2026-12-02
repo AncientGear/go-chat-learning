@@ -32,7 +32,7 @@ type toolCall struct {
 	} `json:"function"`
 }
 
-func (m modelClient) complete(ctx context.Context, session string, messages []message) (message, error) {
+func (m modelClient) complete(ctx context.Context, session string, messages []message) (message, usage, error) {
 	payload, err := json.Marshal(struct {
 		Model     string            `json:"model"`
 		Messages  []message         `json:"messages"`
@@ -40,11 +40,11 @@ func (m modelClient) complete(ctx context.Context, session string, messages []me
 		MaxTokens int               `json:"max_tokens"`
 	}{Model: m.model, Messages: messages, Tools: []json.RawMessage{searchTool}, MaxTokens: 2048})
 	if err != nil {
-		return message{}, err
+		return message{}, usage{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return message{}, err
+		return message{}, usage{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+m.key)
 	req.Header.Set("Content-Type", "application/json")
@@ -52,20 +52,23 @@ func (m modelClient) complete(ctx context.Context, session string, messages []me
 	req.Header.Set("X-OpenCode-Session", session)
 	res, err := m.http.Do(req)
 	if err != nil {
-		return message{}, errors.New("could not contact OpenCode Go")
+		return message{}, usage{Requests: 1}, errors.New("could not contact OpenCode Go")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return message{}, fmt.Errorf("OpenCode Go returned HTTP %d", res.StatusCode)
+		return message{}, usage{Requests: 1}, fmt.Errorf("OpenCode Go returned HTTP %d", res.StatusCode)
 	}
 	var result struct {
 		Choices []struct{ Message message }
+		Usage   *wireUsage
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&result); err != nil {
-		return message{}, errors.New("invalid OpenCode Go response")
+		return message{}, usage{Requests: 1}, errors.New("invalid OpenCode Go response")
 	}
+	// A request that got a response used tokens even if it has no usable choice.
+	spent := result.Usage.normalize()
 	if len(result.Choices) == 0 {
-		return message{}, errors.New("OpenCode Go response contained no choices")
+		return message{}, spent, errors.New("OpenCode Go response contained no choices")
 	}
-	return result.Choices[0].Message, nil
+	return result.Choices[0].Message, spent, nil
 }
