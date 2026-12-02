@@ -96,22 +96,15 @@ func (s *store) finish(c *conversation, t turn, answered []message) {
 	}
 }
 
-func (s *store) turns(id string) []turn {
+// snapshot reads the page turns and the chat total under one lock, so a turn
+// finishing concurrently can never make them disagree.
+func (s *store) snapshot(id string) ([]turn, chatUsage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c, ok := s.byID[id]; ok {
-		return slices.Clone(c.turns)
+		return slices.Clone(c.turns), c.spent
 	}
-	return nil
-}
-
-func (s *store) spent(id string) chatUsage {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if c, ok := s.byID[id]; ok {
-		return c.spent
-	}
-	return chatUsage{}
+	return nil, chatUsage{}
 }
 
 func (s *store) forget(id string) {

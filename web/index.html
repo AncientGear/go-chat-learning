@@ -260,7 +260,9 @@
     bubble.textContent = question;
     bubble.hidden = false;
     document.getElementById("pending-answer").hidden = false;
-    document.querySelector(".empty")?.remove();
+    // Hide, never remove: removing the starter's own form would cancel its submission.
+    const empty = document.querySelector(".empty");
+    if (empty) empty.hidden = true;
     // The status region exists from page load, so this text change is announced.
     status.textContent = "Waiting for the model and the documentation search…";
     document.getElementById("pending-answer").scrollIntoView({ block: "end" });

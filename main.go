@@ -68,7 +68,8 @@ func chatID(r *http.Request) string {
 func newHandler(model modelClient) http.Handler {
 	chats := newStore()
 	show := func(w http.ResponseWriter, status int, id string, data pageData) {
-		data.Turns, data.Spent, data.Model = chats.turns(id), chats.spent(id), model.model
+		data.Turns, data.Spent = chats.snapshot(id)
+		data.Model = model.model
 		render(w, status, data)
 	}
 	mux := http.NewServeMux()
